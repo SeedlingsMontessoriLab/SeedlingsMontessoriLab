@@ -11,7 +11,7 @@
   --section-row-a: #fffaf2;
   --section-row-b: #f8eedf;
   --sage: #b8c8b1;
-  --sage-deep: #788f72;
+  --sage-deep: #3f6b4a;
   --rose: #e6c8bb;
   --text: #51473d;
   --muted: #7b6d60;
@@ -1792,4 +1792,16 @@ h2 {
   .gallery-post-card img {
     min-height: 240px;
   }
+}
+
+/* Subpage footer: contact details at the bottom of every subpage */
+.site-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-footer a:hover,
+.site-footer a:focus-visible {
+  color: var(--sage-deep);
+  text-decoration: underline;
 }

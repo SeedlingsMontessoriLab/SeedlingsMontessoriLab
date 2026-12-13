@@ -2,47 +2,47 @@ const galleries = Array.from(document.querySelectorAll(".gallery-root"));
 const calendarGalleries = Array.from(document.querySelectorAll("[data-calendar-gallery]"));
 const menuToggles = Array.from(document.querySelectorAll(".menu-toggle"));
 const isSubpage = Boolean(document.querySelector(".subpage-shell"));
-const calendarYear = 2026;
-const calendarMonths = [
-  { month: 5, name: "June", closed: [{ day: 19, label: "Juneteenth National Independence Day" }] },
-  {
-    month: 6,
-    name: "July",
-    note: "Closed: Independence Day observed (July 3). Independence Day falls on Saturday, July 4.",
-    closed: [{ day: 3, label: "Independence Day observed" }],
-  },
-  { month: 7, name: "August", note: "No national holidays. Regular preschool schedule.", closed: [] },
-  { month: 8, name: "September", closed: [{ day: 7, label: "Labor Day" }] },
-  { month: 9, name: "October", closed: [{ day: 12, label: "Indigenous Peoples' Day / Columbus Day" }] },
-  {
-    month: 10,
-    name: "November",
-    note: "Closed: Veterans Day (Nov 11) and Thanksgiving Break (Nov 25-27).",
-    closed: [
-      { day: 11, label: "Veterans Day" },
-      { day: 25, label: "Early Thanksgiving Break" },
-      { day: 26, label: "Thanksgiving Day" },
-      { day: 27, label: "Thanksgiving Break" },
-    ],
-  },
-  {
-    month: 11,
-    name: "December",
-    note: "Closed: Winter Break (Dec 21-31). Christmas Day and New Year's Eve are included.",
-    closed: [
-      { day: 21, label: "Winter Break" },
-      { day: 22, label: "Winter Break" },
-      { day: 23, label: "Winter Break" },
-      { day: 24, label: "Winter Break" },
-      { day: 25, label: "Christmas Day, included in winter break" },
-      { day: 26, label: "Winter Break" },
-      { day: 27, label: "Winter Break" },
-      { day: 28, label: "Winter Break" },
-      { day: 29, label: "Winter Break" },
-      { day: 30, label: "Winter Break" },
-      { day: 31, label: "New Year's Eve, included in winter break" },
-    ],
-  },
+// School closure dates (no school). Use "date" for a single day, or "start" + "end" for a range
+// (both ends included). To add a new school year, append its dates here and extend calendarCoverage.
+const schoolClosures = [
+  // 2026
+  { date: "2026-06-19", label: "Juneteenth National Independence Day" },
+  { date: "2026-07-03", label: "Independence Day observed" },
+  { date: "2026-09-07", label: "Labor Day" },
+  { date: "2026-10-12", label: "Indigenous Peoples' Day / Columbus Day" },
+  { date: "2026-11-11", label: "Veterans Day" },
+  { start: "2026-11-25", end: "2026-11-27", label: "Thanksgiving Break" },
+  { start: "2026-12-21", end: "2026-12-31", label: "Winter Break" },
+
+  // 2027
+  { date: "2027-01-01", label: "New Year's Day" },
+  { date: "2027-01-18", label: "Martin Luther King Jr. Day" },
+  { date: "2027-02-15", label: "Presidents' Day" },
+  { start: "2027-03-22", end: "2027-03-26", label: "Spring Break" },
+  { date: "2027-05-31", label: "Memorial Day" },
+  { date: "2027-06-18", label: "Juneteenth observed" },
+  { date: "2027-07-05", label: "Independence Day observed" },
+  { date: "2027-09-06", label: "Labor Day" },
+  { date: "2027-11-11", label: "Veterans Day" },
+  { start: "2027-11-24", end: "2027-11-26", label: "Thanksgiving Break" },
+  { start: "2027-12-20", end: "2027-12-31", label: "Christmas / Winter Break" },
+];
+// Months whose closure dates have been published (YYYY-MM, inclusive).
+// Months outside this range say the dates have not been posted yet.
+const calendarCoverage = { start: "2026-06", end: "2027-12" };
+const monthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -84,67 +84,174 @@ document.addEventListener("click", (event) => {
   });
 });
 
-function buildCalendarGallery(gallery) {
-  const track = gallery.querySelector(".calendar-gallery-track");
-  const dots = gallery.querySelector(".calendar-dots");
+function toDateKey(year, month, day) {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
-  if (!track || !dots) {
+function toMonthKey(year, month) {
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+function parseDateKey(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+// Expand every closure (single day or range) into a "YYYY-MM-DD" -> label lookup.
+const closureLabelsByDate = new Map();
+
+schoolClosures.forEach((closure) => {
+  const lastDay = parseDateKey(closure.date || closure.end);
+
+  for (let day = parseDateKey(closure.date || closure.start); day <= lastDay; day.setDate(day.getDate() + 1)) {
+    closureLabelsByDate.set(toDateKey(day.getFullYear(), day.getMonth(), day.getDate()), closure.label);
+  }
+});
+
+function getMonthNote(year, month, daysInMonth) {
+  const monthKey = toMonthKey(year, month);
+
+  if (monthKey < calendarCoverage.start || monthKey > calendarCoverage.end) {
+    return "School closure dates for this month have not been posted yet.";
+  }
+
+  // Group back-to-back days with the same label, e.g. "Spring Break (March 22–26)".
+  const runs = [];
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const label = closureLabelsByDate.get(toDateKey(year, month, day));
+    const lastRun = runs[runs.length - 1];
+
+    if (!label) {
+      continue;
+    }
+
+    if (lastRun && lastRun.label === label && lastRun.to === day - 1) {
+      lastRun.to = day;
+    } else {
+      runs.push({ label, from: day, to: day });
+    }
+  }
+
+  if (!runs.length) {
+    return "No school closures this month. Regular preschool schedule.";
+  }
+
+  const items = runs.map(({ label, from, to }) => {
+    const days = from === to ? `${from}` : `${from}–${to}`;
+    return `${label} (${monthNames[month]} ${days})`;
+  });
+
+  return `Closed: ${items.join(", ")}.`;
+}
+
+function buildCalendarMonth(year, month) {
+  const monthName = monthNames[month];
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const note = getMonthNote(year, month, daysInMonth);
+  const blanks = Array.from({ length: firstDay }, () => '<span class="calendar-blank" aria-hidden="true"></span>')
+    .join("");
+  const days = Array.from({ length: daysInMonth }, (_, dayIndex) => {
+    const day = dayIndex + 1;
+    const holidayLabel = closureLabelsByDate.get(toDateKey(year, month, day));
+    const dayOfWeek = new Date(year, month, day).getDay();
+    const classes = ["calendar-day"];
+
+    if (dayOfWeek === 0 || dayOfWeek === 6) {
+      classes.push("is-weekend");
+    }
+
+    if (holidayLabel) {
+      classes.push("is-closed");
+    }
+
+    const ariaLabel = holidayLabel
+      ? `${monthName} ${day}, ${holidayLabel}, school closed`
+      : `${monthName} ${day}`;
+
+    return `<span class="${classes.join(" ")}" aria-label="${ariaLabel}">${day}</span>`;
+  }).join("");
+  const weekdays = weekdayLabels.map((day) => `<span>${day}</span>`).join("");
+
+  return `
+    <article class="slide calendar-slide" aria-label="${monthName} ${year}">
+      <div class="calendar-month-header">
+        <h3>${monthName} ${year}</h3>
+        <p class="calendar-month-note">${note}</p>
+      </div>
+      <div class="calendar-weekdays" aria-hidden="true">${weekdays}</div>
+      <div class="calendar-days">${blanks}${days}</div>
+    </article>
+  `;
+}
+
+// The calendar always opens on the current month; the arrows (or a swipe) move one month back or forward.
+function initCalendarGallery(gallery) {
+  const track = gallery.querySelector(".calendar-gallery-track");
+
+  if (!track) {
     return;
   }
 
-  track.innerHTML = calendarMonths
-    .map((monthData, monthIndex) => {
-      const firstDay = new Date(calendarYear, monthData.month, 1).getDay();
-      const daysInMonth = new Date(calendarYear, monthData.month + 1, 0).getDate();
-      const closedByDay = new Map(monthData.closed.map((holiday) => [holiday.day, holiday.label]));
-      const note = monthData.note || (monthData.closed.length
-        ? `Closed: ${monthData.closed.map((holiday) => `${holiday.label} (${monthData.name} ${holiday.day})`).join(", ")}`
-        : "No national holidays.");
-      const blanks = Array.from({ length: firstDay }, () => '<span class="calendar-blank" aria-hidden="true"></span>')
-        .join("");
-      const days = Array.from({ length: daysInMonth }, (_, dayIndex) => {
-        const day = dayIndex + 1;
-        const holidayLabel = closedByDay.get(day);
-        const dayOfWeek = new Date(calendarYear, monthData.month, day).getDay();
-        const classes = ["calendar-day"];
+  const today = new Date();
+  let shownYear = today.getFullYear();
+  let shownMonth = today.getMonth();
+  let touchStartX = 0;
+  let touchStartY = 0;
 
-        if (dayOfWeek === 0 || dayOfWeek === 6) {
-          classes.push("is-weekend");
-        }
+  function showMonth() {
+    track.innerHTML = buildCalendarMonth(shownYear, shownMonth);
 
-        if (holidayLabel) {
-          classes.push("is-closed");
-        }
+    const slide = track.querySelector(".calendar-slide");
+    void slide.offsetWidth; // let the fade-in transition run
+    slide.classList.add("active");
+  }
 
-        const ariaLabel = holidayLabel
-          ? `${monthData.name} ${day}, ${holidayLabel}, school closed`
-          : `${monthData.name} ${day}`;
+  function moveMonth(direction) {
+    const target = new Date(shownYear, shownMonth + direction, 1);
+    shownYear = target.getFullYear();
+    shownMonth = target.getMonth();
+    showMonth();
+  }
 
-        return `<span class="${classes.join(" ")}" aria-label="${ariaLabel}">${day}</span>`;
-      }).join("");
-      const weekdays = weekdayLabels.map((day) => `<span>${day}</span>`).join("");
+  gallery.querySelectorAll(".gallery-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      moveMonth(button.dataset.direction === "next" ? 1 : -1);
+    });
+  });
 
-      return `
-        <article class="slide calendar-slide${monthIndex === 0 ? " active" : ""}" aria-label="${monthData.name} ${calendarYear}">
-          <div class="calendar-month-header">
-            <h3>${monthData.name} ${calendarYear}</h3>
-            <p class="calendar-month-note">${note}</p>
-          </div>
-          <div class="calendar-weekdays" aria-hidden="true">${weekdays}</div>
-          <div class="calendar-days">${blanks}${days}</div>
-        </article>
-      `;
-    })
-    .join("");
+  gallery.addEventListener(
+    "touchstart",
+    (event) => {
+      const touch = event.touches[0];
 
-  dots.innerHTML = calendarMonths
-    .map((monthData, monthIndex) => {
-      const activeClass = monthIndex === 0 ? " active" : "";
-      const isActive = monthIndex === 0 ? "true" : "false";
+      if (!touch) {
+        return;
+      }
 
-      return `<button class="dot${activeClass}" type="button" aria-label="Show ${monthData.name} ${calendarYear}" aria-pressed="${isActive}"></button>`;
-    })
-    .join("");
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+    },
+    { passive: true }
+  );
+
+  gallery.addEventListener("touchend", (event) => {
+    const touch = event.changedTouches[0];
+
+    if (!touch) {
+      return;
+    }
+
+    const deltaX = touch.clientX - touchStartX;
+    const deltaY = touch.clientY - touchStartY;
+
+    if (Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      moveMonth(deltaX < 0 ? 1 : -1);
+    }
+  });
+
+  showMonth();
 }
 
 function initGallery(gallery) {
@@ -240,5 +347,5 @@ function initGallery(gallery) {
   restartAutoplay();
 }
 
-calendarGalleries.forEach(buildCalendarGallery);
-galleries.forEach(initGallery);
+calendarGalleries.forEach(initCalendarGallery);
+galleries.filter((gallery) => !gallery.hasAttribute("data-calendar-gallery")).forEach(initGallery);
